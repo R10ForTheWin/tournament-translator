@@ -62,7 +62,7 @@ _DATA_DIR    = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(os.path.a
 RESULTS_DIR  = os.path.join(_DATA_DIR, "results")
 COMMENTS_DIR = os.path.join(_DATA_DIR, "comments")
 FEEDBACK_FILE = os.path.join(_DATA_DIR, "feedback.json")
-ADMIN_PW    = os.environ.get("ADMIN_PASSWORD", "trojan")  # override via Railway env var
+ADMIN_PW    = os.environ.get("ADMIN_PASSWORD", "")  # set via Railway env var; admin actions are refused while unset
 
 # ── Live URL sources ────────────────────────────────────────────────────────
 # All tournament URLs baked in code — updated here after each tournament is scheduled.
@@ -133,11 +133,11 @@ def _save_feedback(entries: list) -> None:
 # -- ENETUNREACH on both, while api.resend.com and every other tested host
 # were reachable), so plain SMTP and ntfy were dead ends. Set RESEND_API_KEY
 # as a Railway variable to enable; silently does nothing if unset.
-ADMIN_NOTIFY_EMAIL = "djnurre@gmail.com"
+ADMIN_NOTIFY_EMAIL = os.environ.get("ADMIN_NOTIFY_EMAIL", "")
 RESEND_API_KEY      = os.environ.get("RESEND_API_KEY", "")
 
 def _send_admin_email(subject: str, text: str) -> None:
-    if not RESEND_API_KEY:
+    if not RESEND_API_KEY or not ADMIN_NOTIFY_EMAIL:  # alerts are off unless both are set
         return
     def _send():
         try:
@@ -5710,7 +5710,7 @@ def api_lock_result(tournament_id, game_id):
 def api_unlock_result(tournament_id, game_id):
     """Unlock a result (password required)."""
     data = request.get_json(force=True)
-    if data.get("password") != ADMIN_PW:
+    if not ADMIN_PW or data.get("password") != ADMIN_PW:
         abort(403)
 
     results = load_results(tournament_id)
@@ -5723,7 +5723,7 @@ def api_unlock_result(tournament_id, game_id):
 def api_upload():
     """Upload a new Excel file (password required)."""
     pw = request.form.get("password") or (request.get_json(force=True, silent=True) or {}).get("password")
-    if pw != ADMIN_PW:
+    if not ADMIN_PW or pw != ADMIN_PW:
         abort(403)
 
     f = request.files.get("file")
@@ -5742,7 +5742,7 @@ def api_set_url(tournament_id):
     if not any(t["id"] == tournament_id for t in KNOWN_TOURNAMENTS):
         abort(404)
     data = request.get_json(force=True)
-    if data.get("password") != ADMIN_PW:
+    if not ADMIN_PW or data.get("password") != ADMIN_PW:
         abort(403)
     url = (data.get("url") or "").strip()
     if not url:
